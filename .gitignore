@@ -48,3 +48,8 @@ next-env.d.ts
 # local sqlite database
 /prisma/dev.db
 /prisma/dev.db-journal
+
+# spring boot build & local h2 data
+/backend/target/
+/backend/.mvn/
+/backend/data/

@@ -1,7 +1,7 @@
 "use server";
 
-import { db } from "@/lib/prisma";
-import { getOrCreateUser } from "@/lib/auth-helper";
+import { getSessionUser } from "@/lib/session";
+import { springFetch } from "@/lib/spring-api";
 import { generateWithAI, parseUserSkills } from "@/lib/ai-helper";
 
 const SKILL_QUESTION_BANK = {
@@ -239,7 +239,8 @@ function buildFallbackQuiz(skillList, count, difficulty) {
 }
 
 export async function generateQuiz(options = {}) {
-  const user = await getOrCreateUser();
+  const user = await getSessionUser();
+  if (!user) throw new Error("Unauthorized");
   const userSkills = parseUserSkills(user.skills);
 
   const rawSkills = options?.skills;
@@ -311,125 +312,20 @@ export async function generateFaceToFaceQuestion({
   excludeQuestions = [],
   targetRole = "Software Engineer",
 }) {
-  const user = await getOrCreateUser();
-  const coachName = coachGender === "male" ? "Alex" : "Maya";
-  const stepNum = history.length + 1;
+  const user = await getSessionUser();
+  if (!user) throw new Error("Unauthorized");
 
-  // Step 1 is ALWAYS a natural human introduction (with varied phrasing so repeats feel fresh)
-  if (stepNum === 1) {
-    const intros = [
-      `Hi! I'm ${coachName}, and I'll be taking your interview today for the ${targetRole} role. Before we look at your CV, please introduce yourself and tell me a bit about your background.`,
-      `Hello and welcome! I'm ${coachName}, your interviewer for the ${targetRole} position. To start off, could you introduce yourself and share what excites you about this field?`,
-      `Good to see you! I'm ${coachName}. Before we dive into your resume for the ${targetRole} role, tell me about yourself and your journey so far.`,
-    ];
-    const availableIntros = intros.filter((q) => !excludeQuestions.includes(q));
-    const chosen =
-      availableIntros[Math.floor(Math.random() * availableIntros.length)] || intros[0];
-    return {
-      question: chosen,
-      isCoding: false,
-    };
-  }
-
-  // Step 5 (and every 4th question after) is a practical coding question where the Code Editor opens
-  const isCodingStep = stepNum === 5 || (stepNum > 5 && stepNum % 4 === 1);
-
-  const prompt = `
-    You are ${coachName}, a friendly, realistic AI interviewer conducting a live 1-on-1 video interview for a ${targetRole} position.
-    
-    Candidate's Uploaded CV:
-    """
-    ${(cvText || "").slice(0, 3500) || `Name: ${user.name || "Candidate"}, Skills: ${user.skills || "Web Development"}`}
-    """
-
-    Conversation so far:
-    ${history.map((h, i) => `Q${i + 1}: ${h.question}\nA${i + 1}: ${h.answer}`).join("\n\n")}
-
-    Do NOT repeat any of these previously asked questions:
-    ${[...history.map((h) => h.question), ...excludeQuestions].slice(-12).join(" | ")}
-
-    ${
-      isCodingStep
-        ? `Ask Question #${stepNum}: Give a fresh, practical coding problem based on a language/skill in their CV (e.g., JavaScript, Python, SQL, or Java) and ask them to write the code in the code editor.`
-        : `Ask Question #${stepNum} ONLY based on what is written in the candidate's CV above (mention a specific skill, project, company, or degree from their CV). Use very simple, clear everyday spoken English (1–2 short sentences).`
-    }
-    Return ONLY the question text.
-  `;
-
-  const fallback = () => {
-    const cleanText = (cvText || "").trim();
-    const lines = cleanText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 15 && !l.startsWith("%") && !l.includes("FlateDecode"));
-
-    const foundSkills = cleanText.match(
-      /\b(React|Next\.js|Python|Java|C\+\+|Node\.js|SQL|MongoDB|AWS|Docker|TypeScript|JavaScript|HTML|CSS|Machine Learning|Data Science|Flutter|Android|Spring Boot|Django|Flask|Git|Linux)\b/gi
-    );
-    const uniqueSkills = Array.from(new Set((foundSkills || []).map((s) => s.trim())));
-    const randomSkill = (idx = 0) =>
-      uniqueSkills.length
-        ? uniqueSkills[(idx + Math.floor(Math.random() * uniqueSkills.length)) % uniqueSkills.length]
-        : "your main skill";
-
-    const projectLines = lines.filter((l) =>
-      /project|built|developed|created|app|system|platform|website/i.test(l)
-    );
-    const randomProject =
-      (projectLines.length
-        ? projectLines[Math.floor(Math.random() * projectLines.length)]
-        : lines[2] || "your main project"
-      ).slice(0, 80);
-
-    const expLines = lines.filter((l) =>
-      /intern|engineer|developer|worked|experience|company|college|university/i.test(l)
-    );
-    const randomExp =
-      (expLines.length
-        ? expLines[Math.floor(Math.random() * expLines.length)]
-        : lines[1] || "your background"
-      ).slice(0, 80);
-
-    const allAsked = new Set([
-      ...history.map((h) => h.question),
-      ...excludeQuestions,
-    ]);
-
-    if (isCodingStep) {
-      const lang =
-        uniqueSkills.find((s) => /python|javascript|typescript|java|c\+\+|sql/i.test(s)) ||
-        "JavaScript or Python";
-      const codingBank = [
-        `Now let's do a coding round. Write a function in ${lang} to find the first non-repeating character in a string.`,
-        `Let's test your coding skills. Write a function in ${lang} to reverse the words in a sentence without reversing each word.`,
-        `Coding challenge: Write a function in ${lang} that removes duplicate values from an array while keeping the original order.`,
-        `Let's write some code in ${lang}: Write a function to check if two strings are anagrams of each other.`,
-      ];
-      const fresh = codingBank.filter((q) => !allAsked.has(q));
-      return (fresh.length ? fresh : codingBank)[
-        Math.floor(Math.random() * (fresh.length || codingBank.length))
-      ];
-    }
-
-    const s1 = randomSkill(0);
-    const s2 = randomSkill(1);
-    const bank = [
-      `Looking at your CV, I see ${s1}. Can you explain in simple words how you used ${s1} in a real project?`,
-      `On your CV where it mentions "${randomProject}", what was your exact role and what problem did you solve?`,
-      `I also noticed ${s2} on your resume. What was the hardest bug or challenge you faced with it, and how did you fix it?`,
-      `If you had to rebuild "${randomProject}" from scratch today, what would you improve and why?`,
-      `Based on your experience ("${randomExp}"), how did you test your work to make sure there were no bugs?`,
-      `Out of all the skills on your CV (${uniqueSkills.slice(0, 3).join(", ") || s1}), which one are you strongest in and why?`,
-      `Tell me about a time while working on ${s1} when something broke or took longer than expected — how did you handle it?`,
-    ];
-
-    const fresh = bank.filter((q) => !allAsked.has(q));
-    const pool = fresh.length ? fresh : bank;
-    return pool[Math.floor(Math.random() * pool.length)];
-  };
-
-  const question = await generateWithAI(prompt, fallback);
-  return { question, isCoding: isCodingStep };
+  return await springFetch("/api/interview/live/question", {
+    method: "POST",
+    headers: { "X-User-Id": user.id },
+    body: JSON.stringify({
+      cvText,
+      coachGender,
+      history,
+      excludeQuestions,
+      targetRole,
+    }),
+  });
 }
 
 export async function evaluateFaceToFaceAnswer({
@@ -438,90 +334,19 @@ export async function evaluateFaceToFaceAnswer({
   cvText = "",
   coachGender = "female",
 }) {
-  await getOrCreateUser();
-  const coachName = coachGender === "male" ? "Alex" : "Maya";
+  const user = await getSessionUser();
+  if (!user) throw new Error("Unauthorized");
 
-  const prompt = `
-    You are ${coachName}, a fair, realistic technical interviewer.
-    Evaluate the candidate's answer honestly (give 1-3 for empty/irrelevant/very weak answers, 4-6 for partial answers, 7-8 for good answers, 9-10 for thorough answers with concrete examples/metrics).
-    Also provide the ideal "correctAnswer" (2-3 clear sentences showing what a top candidate would say).
-
-    Question: "${question}"
-    Candidate Answer: "${answer}"
-    CV Context: "${(cvText || "").slice(0, 1000)}"
-
-    Return ONLY valid JSON:
-    {
-      "score": number (1 to 10),
-      "feedback": "2 concise, honest sentences on what was good and what was missing.",
-      "correctAnswer": "A clear, strong 2-3 sentence model answer to this exact question."
-    }
-  `;
-
-  const fallback = () => {
-    const cleanAns = (answer || "").trim();
-    const words = cleanAns.split(/\s+/).filter(Boolean).length;
-    const isLowEffort =
-      words < 5 ||
-      /^(idk|i don'?t know|no idea|nothing|skip|pass|na|none)\.?$/i.test(cleanAns);
-
-    let score = 1;
-    if (!isLowEffort) {
-      score = 4;
-      if (words >= 15) score += 1;
-      if (words >= 30) score += 1;
-      if (words >= 50) score += 1;
-      if (/\b(because|result|improved|built|designed|tested|used|function|return|for|if)\b/i.test(cleanAns)) {
-        score += 1;
-      }
-      if (/\d+%|\d+x|\$\d+|\d+/.test(cleanAns)) score += 1;
-      score = Math.min(score, 10);
-    }
-
-    const qLower = (question || "").toLowerCase();
-    let correctAnswer =
-      "A strong answer explains the situation briefly, describes the exact steps and tools you personally used, and ends with a measurable result (like faster speed, fewer bugs, or happier users).";
-
-    if (qLower.includes("introduce yourself")) {
-      correctAnswer =
-        "Start with your current role or degree, highlight 2–3 core skills and one proud project with real impact, and close with why you're excited about this role.";
-    } else if (qLower.includes("non-repeating")) {
-      correctAnswer =
-        "Use a frequency map/dictionary to count each character in O(n) time, then loop through the string a second time and return the first character with count === 1.";
-    } else if (qLower.includes("reverse the words")) {
-      correctAnswer =
-        "Trim extra spaces, split the string by whitespace into an array of words, reverse the array, and join it back with a single space in O(n) time.";
-    } else if (qLower.includes("duplicate")) {
-      correctAnswer =
-        "Iterate through the array while tracking seen items in a Set; only push an item to the result array if it isn't in the Set yet, preserving order in O(n) time.";
-    } else if (qLower.includes("anagram")) {
-      correctAnswer =
-        "If lengths differ return false; otherwise count character frequencies of the first string in a map and decrement for the second string, returning true if all counts reach zero.";
-    } else if (qLower.includes("bug") || qLower.includes("challenge")) {
-      correctAnswer =
-        "Describe the exact bug symptom, how you reproduced and debugged it (logs, breakpoints, or isolating inputs), the root-cause fix you shipped, and how you prevented it from happening again.";
-    }
-
-    const feedback = isLowEffort
-      ? "That answer was too brief. Try giving a complete explanation with a real example from your work."
-      : score >= 8
-      ? "Great answer! Clear structure, relevant details, and strong practical understanding."
-      : "Good effort! Adding a specific example and one measurable outcome will push your score even higher.";
-
-    return JSON.stringify({ score, feedback, correctAnswer });
-  };
-
-  try {
-    const text = await generateWithAI(prompt, fallback);
-    const cleaned = text.replace(/```(?:json)?\n?/g, "").trim();
-    return JSON.parse(cleaned);
-  } catch {
-    return JSON.parse(fallback());
-  }
+  return await springFetch("/api/interview/live/evaluate", {
+    method: "POST",
+    headers: { "X-User-Id": user.id },
+    body: JSON.stringify({ question, answer, cvText, coachGender }),
+  });
 }
 
 export async function saveQuizResult(questions, answers, score) {
-  const user = await getOrCreateUser();
+  const user = await getSessionUser();
+  if (!user) throw new Error("Unauthorized");
 
   const questionResults = questions.map((q, index) => ({
     question: q.question,
@@ -532,75 +357,29 @@ export async function saveQuizResult(questions, answers, score) {
   }));
 
   const wrongAnswers = questionResults.filter((q) => !q.isCorrect);
-
   let improvementTip = null;
   if (wrongAnswers.length > 0) {
-    const wrongQuestionsText = wrongAnswers
-      .map(
-        (q) =>
-          `Question: "${q.question}"\nCorrect Answer: "${q.answer}"\nUser Answer: "${q.userAnswer}"`
-      )
-      .join("\n\n");
-
-    const improvementPrompt = `
-      The user got the following ${user.industry || "technical"} interview questions wrong:
-
-      ${wrongQuestionsText}
-
-      Based on these mistakes, provide a concise, specific improvement tip.
-      Keep the response under 2 sentences and make it encouraging.
-    `;
-
-    const fallbackTip = () =>
-      `Great effort! Review the ${wrongAnswers.length} missed concept${
-        wrongAnswers.length > 1 ? "s" : ""
-      } above and practice applying them in small hands-on examples to lock in your understanding.`;
-
-    improvementTip = await generateWithAI(improvementPrompt, fallbackTip);
+    improvementTip = `Great effort! Review the ${wrongAnswers.length} missed concept${
+      wrongAnswers.length > 1 ? "s" : ""
+    } above and practice applying them in small hands-on examples.`;
   }
 
-  try {
-    const assessment = await db.assessment.create({
-      data: {
-        userId: user.id,
-        quizScore: score,
-        questions: JSON.stringify(questionResults),
-        category: "Technical",
-        improvementTip,
-      },
-    });
-
-    return {
-      ...assessment,
+  return await springFetch("/api/interview/assessments", {
+    method: "POST",
+    headers: { "X-User-Id": user.id },
+    body: JSON.stringify({
+      quizScore: score,
       questions: questionResults,
-    };
-  } catch (error) {
-    console.error("Error saving quiz result:", error);
-    throw new Error("Failed to save quiz result");
-  }
+      improvementTip,
+    }),
+  });
 }
 
 export async function getAssessments() {
-  const user = await getOrCreateUser();
+  const user = await getSessionUser();
+  if (!user) throw new Error("Unauthorized");
 
-  try {
-    const assessments = await db.assessment.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return assessments.map((a) => ({
-      ...a,
-      questions: (() => {
-        try {
-          return JSON.parse(a.questions || "[]");
-        } catch {
-          return [];
-        }
-      })(),
-    }));
-  } catch (error) {
-    console.error("Error fetching assessments:", error);
-    throw new Error("Failed to fetch assessments");
-  }
+  return await springFetch("/api/interview/assessments", {
+    headers: { "X-User-Id": user.id },
+  });
 }
