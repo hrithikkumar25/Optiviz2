@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String           @id @default(cuid())
+  clerkUserId     String           @unique
+  email           String?          @unique
+  name            String?
+  passwordHash    String?
+  imageUrl        String?
+  industry        String?
+  industryInsight IndustryInsight? @relation(fields: [industry], references: [industry])
+  experience      Int?
+  bio             String?
+  skills          String?          // Comma-separated or JSON array string
+
+  resumes         Resume[]
+  coverLetters    CoverLetter[]
+  assessments     Assessment[]
+
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model Assessment {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  quizScore      Float    @default(0)
+  questions      String   @default("[]") // JSON string of question results
+  category       String   @default("Technical")
+  improvementTip String?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Resume {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  title     String?
+  content   String?  // Markdown content
+  formData  String?  // JSON string of structured form fields
+  atsScore  Float?
+  feedback  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model CoverLetter {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  companyName    String
+  jobTitle       String
+  jobDescription String
+  content        String
+  tone           String   @default("Professional")
+  status         String   @default("completed")
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model IndustryInsight {
+  id                String   @id @default(cuid())
+  industry          String   @unique
+  users             User[]
+  salaryRanges      String   @default("[]") // JSON array of { role, min, max, median, location }
+  growthRate        Float    @default(0)
+  demandLevel       String   @default("Medium")
+  topSkills         String   @default("[]") // JSON array of strings
+  marketOutlook     String   @default("Neutral")
+  keyTrends         String   @default("[]") // JSON array of strings
+  recommendedSkills String   @default("[]") // JSON array of strings
+  lastUpdated       DateTime @default(now())
+  nextUpdate        DateTime @default(now())
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
