@@ -16,14 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { signInUser, googleQuickSignIn } from "@/actions/auth";
+import { signInUser } from "@/actions/auth";
 
 function GoogleIcon() {
   return (
@@ -57,19 +50,17 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  // Google account modal fallback when GOOGLE_CLIENT_ID isn't configured in .env
-  const [googleModalOpen, setGoogleModalOpen] = useState(false);
-  const [googleEmail, setGoogleEmail] = useState("");
-  const [googleName, setGoogleName] = useState("");
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleNotice, setGoogleNotice] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("google_setup") === "1") {
-      setGoogleModalOpen(true);
+      setGoogleNotice(true);
+      toast.error(
+        "Google OAuth is not configured in .env yet. Please sign in with your Email & Password."
+      );
     }
     if (searchParams.get("error")) {
-      toast.error("Google sign-in could not be completed. Please try again.");
+      toast.error("Google verification failed. Please try again or use Email & Password.");
     }
   }, [searchParams]);
 
@@ -89,29 +80,6 @@ export default function SignInPage() {
       toast.error("Failed to sign in");
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleGoogleQuickSubmit = async (e) => {
-    e.preventDefault();
-    setGoogleLoading(true);
-    try {
-      const res = await googleQuickSignIn({
-        email: googleEmail,
-        name: googleName,
-      });
-      if (res?.error) {
-        toast.error(res.error);
-      } else if (res?.success) {
-        toast.success("Signed in with Google!");
-        setGoogleModalOpen(false);
-        router.push(redirectUrl || res.redirectTo || "/dashboard");
-        router.refresh();
-      }
-    } catch {
-      toast.error("Google sign-in failed");
-    } finally {
-      setGoogleLoading(false);
     }
   };
 
@@ -143,6 +111,13 @@ export default function SignInPage() {
               Continue with Google
             </Button>
           </a>
+
+          {googleNotice && (
+            <div className="p-3 rounded-lg border border-amber-500/40 bg-amber-950/30 text-xs text-amber-200">
+              Live Google OAuth requires <code>GOOGLE_CLIENT_ID</code> and{" "}
+              <code>GOOGLE_CLIENT_SECRET</code> in <code>.env</code> so only real, verified Google accounts can sign in. Please sign in with your Email &amp; Password below.
+            </div>
+          )}
 
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
@@ -215,54 +190,6 @@ export default function SignInPage() {
           </Link>
         </CardFooter>
       </Card>
-
-      <Dialog open={googleModalOpen} onOpenChange={setGoogleModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center">
-              <GoogleIcon />
-              Sign in with Google
-            </DialogTitle>
-            <DialogDescription>
-              Enter your Google account details to continue. (Add{" "}
-              <code className="text-xs">GOOGLE_CLIENT_ID</code> &amp;{" "}
-              <code className="text-xs">GOOGLE_CLIENT_SECRET</code> in{" "}
-              <code className="text-xs">.env</code> for live OAuth redirect.)
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleGoogleQuickSubmit} className="space-y-4 pt-2">
-            <div className="space-y-2">
-              <Label htmlFor="google-name">Your Name</Label>
-              <Input
-                id="google-name"
-                placeholder="Alex Johnson"
-                value={googleName}
-                onChange={(e) => setGoogleName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="google-email">Google Email</Label>
-              <Input
-                id="google-email"
-                type="email"
-                placeholder="alex@gmail.com"
-                value={googleEmail}
-                onChange={(e) => setGoogleEmail(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={googleLoading}>
-              {googleLoading ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <GoogleIcon />
-              )}
-              Continue as {googleName || "Google User"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

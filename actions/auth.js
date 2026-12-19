@@ -48,22 +48,6 @@ export async function signInUser({ email, password }) {
   }
 }
 
-export async function googleQuickSignIn({ name, email }) {
-  try {
-    const res = await springFetch("/api/auth/google", {
-      method: "POST",
-      body: JSON.stringify({ name, email }),
-    });
-    if (res?.user?.id) {
-      await setSessionCookie(res.user.id);
-    }
-    revalidatePath("/");
-    return { success: true, redirectTo: res.redirectTo || "/dashboard" };
-  } catch (error) {
-    return { error: error.message || "Google sign-in failed" };
-  }
-}
-
 export async function signOutUser() {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE);
