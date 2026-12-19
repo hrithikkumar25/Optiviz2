@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { db } from "@/lib/prisma";
 import { SESSION_COOKIE, signSessionToken } from "@/lib/session";
+import { springFetch } from "@/lib/spring-api";
 
 export async function GET(req) {
   const url = new URL(req.url);
@@ -42,31 +42,24 @@ export async function GET(req) {
       return NextResponse.redirect(`${origin}/sign-in?error=google_email_missing`);
     }
 
-    const email = profile.email.toLowerCase();
-    const user = await db.user.upsert({
-      where: { email },
-      create: {
-        clerkUserId: `google_${profile.id || Date.now()}`,
-        email,
-        name: profile.name || email.split("@")[0],
+    const sbRes = await springFetch("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify({
+        email: profile.email.toLowerCase(),
+        name: profile.name || profile.email.split("@")[0],
         imageUrl: profile.picture || null,
-      },
-      update: {
-        name: profile.name || undefined,
-        imageUrl: profile.picture || undefined,
-      },
+      }),
     });
 
     const cookieStore = await cookies();
-    cookieStore.set(SESSION_COOKIE, signSessionToken(user.id), {
+    cookieStore.set(SESSION_COOKIE, signSessionToken(sbRes.user.id), {
       httpOnly: true,
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });
 
-    const target = user.industry ? "/dashboard" : "/onboarding";
-    return NextResponse.redirect(`${origin}${target}`);
+    return NextResponse.redirect(`${origin}${sbRes.redirectTo || "/dashboard"}`);
   } catch (error) {
     console.error("Google OAuth callback error:", error);
     return NextResponse.redirect(`${origin}/sign-in?error=google_callback_error`);
