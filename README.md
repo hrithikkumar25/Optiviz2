@@ -1,69 +1,42 @@
 # Optiviz – AI Career Coach 🚀
 
-Optiviz is an AI-powered career coaching web application that helps students and young professionals find the right career path. Many learners struggle with questions like *"Which field should I choose?"*, *"What skills should I learn?"*, and *"How do I build a roadmap?"*. Optiviz solves this by acting as a **personal AI career mentor** that provides clear, personalized, and structured guidance.
-
-Using Google Gemini AI, the platform analyzes a user's interests, goals, and current skills through a smart onboarding process and then generates customized career recommendations and learning roadmaps. Users can securely log in, save their progress, and revisit their guidance anytime.
+Optiviz is a full-stack AI Career Coach platform built with a **Spring Boot 3 (Java 17) REST backend** and a **Next.js + React frontend**. It helps students and professionals build ATS-ready resumes, generate tailored cover letters, explore live industry salary & skill insights, and practice with a proctored Face-to-Face AI Video Interviewer.
 
 ---
 
 ## ✨ Key Features
 
-- 🤖 **AI-Powered Career Guidance** – Personalized career paths and learning suggestions using Gemini AI  
-- 🧠 **Smart Onboarding** – Understands user interests and goals before giving recommendations  
-- 🔐 **Secure Authentication** – Login and user management using Clerk  
-- 📊 **Saved User Progress** – Stores user profiles and recommendations with PostgreSQL & Prisma  
-- 🎨 **Modern Responsive UI** – Clean interface built with Tailwind CSS & ShadCN UI  
-- ⚡ **Full-Stack Performance** – Next.js App Router & Server Actions for smooth experience  
-
----
-
-## 🌟 What Makes Optiviz Special?
-
-Unlike common career guidance websites that provide generic advice, Optiviz offers:
-
-- Personalized AI-generated career roadmaps  
-- Interactive onboarding for better recommendations  
-- Saved guidance so users can continue anytime  
-- 24/7 AI mentor experience  
-- Fast, modern full-stack web application  
-
-Optiviz doesn't just give information — it gives **direction**.
-
----
-
-## 🎯 Why Optiviz?
-
-Many students lack proper mentorship and feel confused about career decisions. Optiviz bridges this gap by providing:
-
-- Clear career direction  
-- Step-by-step learning plans  
-- Reduced confusion and time waste  
-- Structured and goal-oriented guidance  
-
-It works like a personal career counselor — powered by AI.
+- 📄 **Official ATS Resume Builder** – Official (Harvard/FAANG), Modern, and Two-Column A4 CV formats with AI bullet enhancement, Deep ATS Score checker, and instant **PDF** & **Word (.doc)** export.
+- ✉️ **AI Cover Letter Studio** – Tailored cover letters with 4 writing tones (`Professional`, `Enthusiastic`, `Executive`, `Concise`), inline editing, copy, and PDF download.
+- 📊 **Industry Insights & Skill Match** – Salary range charts, market outlook, growth rates, and personalized **Skill Readiness Match %**.
+- 🎥 **Face-to-Face AI Video Interview** – Live animated Male (`Alex`) & Female (`Maya`) AI interviewers, clean PDF/Word CV parsing via Apache PDFBox, voice-only Q&A, Live Coding Pad for coding rounds, and **Fullscreen Anti-Cheat Proctoring** (blocks tab switching & copy/paste).
+- 📝 **Live Skill Mock Quiz** – Custom skill selection, difficulty levels, 5–20 questions, and performance trend analytics.
+- 🔐 **Authentication** – Email/Password & Google Sign-In backed by Spring Boot + persistent session cookies.
 
 ---
 
 ## 🛠️ Tech Stack
 
-**Frontend:**  
-- Next.js (App Router)  
-- React  
-- Tailwind CSS  
-- ShadCN UI  
+**Frontend:**
+- Next.js (App Router)
+- React
+- Tailwind CSS & ShadCN UI
+- jsPDF (PDF & Word `.doc` Export)
 
-**Backend:**  
-- Next.js Server Actions  
-- Prisma ORM  
+**Backend:**
+- Java 17
+- Spring Boot 3.3.5 (Spring Web REST APIs)
+- Spring Data JPA / Hibernate
+- Apache PDFBox (CV PDF Parsing)
 
-**Database:**  
-- PostgreSQL (Neon)  
+**Database:**
+- H2 File Database (`./backend/data/optivizdb`, persistent, zero external setup)
 
-**Authentication:**  
-- Clerk  
+**Authentication:**
+- Spring Boot Auth API + Signed Session Cookies & Google OAuth 2.0
 
-**AI Engine:**  
-- Google Gemini API  
+**AI Engine:**
+- Google Gemini API (`gemini-2.5-flash`) with intelligent local AI fallback
 
 ---
 
@@ -71,54 +44,31 @@ It works like a personal career counselor — powered by AI.
 
 ### 1️⃣ Clone the Repository
 ```bash
-git clone https://github.com/NikhilNayak12/Optiviz.git
-cd optiviz
+git clone https://github.com/hrithikkumar25/Optiviz2.git
+cd Optiviz2
 ```
 
-### 2️⃣ Install Dependencies
+### 2️⃣ Start the Spring Boot Backend (Port `8080`)
 ```bash
-npm install
+cd backend
+mvn spring-boot:run
+```
+*(Or build the JAR with `mvn package -DskipTests` and run `java -jar target/optiviz-backend-1.0.0.jar`.)*
+
+### 3️⃣ Start the Next.js Frontend (Port `3000`)
+In a second terminal from the project root:
+```bash
+npm install --legacy-peer-deps
+npm run build
+npm run start
 ```
 
-### 3️⃣ Setup Environment Variables
+Open **http://localhost:3000** in Google Chrome or Microsoft Edge.
 
-Create a `.env` file in the root and add:
-
+### Optional `.env` Variables
 ```env
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-CLERK_SECRET_KEY=your_clerk_secret_key
-
-NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
-NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/onboarding
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/onboarding
-
-DATABASE_URL=your_postgresql_database_url
+SPRING_BOOT_URL=http://localhost:8080
 GEMINI_API_KEY=your_gemini_api_key
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
 ```
-
-### 4️⃣ Setup Database
-```bash
-npx prisma generate
-npx prisma migrate deploy
-```
-
-### 5️⃣ Run the Project
-```bash
-npm run dev
-```
-
-App runs at: **http://localhost:3000**
-
----
-
-## 🚀 Deployment
-
-Optiviz is optimized for Vercel deployment.
-
-1. Push project to GitHub
-2. Import repository in Vercel
-3. Add environment variables
-4. Click Deploy
-
-Done ✅
